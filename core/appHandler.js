@@ -4,9 +4,14 @@ const exec = require('child_process').exec;
 var mathjs = require('mathjs')
 
 // Create a sandboxed math evaluator with dangerous functions disabled.
-// This prevents code injection through user-supplied expressions (CWE-94).
-// Overriding import/createUnit/evaluate/parse/simplify/derivative blocks all
-// code-execution escape paths that mathjs's own security documentation identifies.
+// Per mathjs security documentation (https://mathjs.org/docs/expressions/security.html):
+// save a reference to the safe evaluate function BEFORE overriding dangerous
+// functions, then use only that saved reference at the sink.  Calling
+// mathjs.eval() / mathjs.evaluate() after the overrides would invoke the
+// throw-stub, so all user-controlled expressions must go through
+// limitedEvaluate().
+var limitedEvaluate = mathjs.eval
+
 mathjs.import({
 	'import':     function () { throw new Error('Function import is disabled') },
 	'createUnit': function () { throw new Error('Function createUnit is disabled') },
@@ -207,10 +212,12 @@ module.exports.redirect = function (req, res) {
 module.exports.calc = function (req, res) {
 	if (req.body.eqn) {
 		try {
-			// mathjs.eval operates on the sandboxed instance (dangerous functions
-			// overridden above) so arbitrary code execution paths are blocked.
+			// Use limitedEvaluate — the reference saved before dangerous functions
+			// were overridden — so the expression is evaluated through the original
+			// mathjs evaluator while all code-execution escape paths (import,
+			// createUnit, evaluate, parse, simplify, derivative) remain blocked.
 			res.render('app/calc', {
-				output: mathjs.eval(req.body.eqn)
+				output: limitedEvaluate(req.body.eqn)
 			})
 		} catch (err) {
 			// Return a safe, generic error message — do not expose the internal
