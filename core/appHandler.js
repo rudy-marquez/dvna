@@ -2,6 +2,19 @@ var db = require('../models')
 var bCrypt = require('bcrypt')
 const exec = require('child_process').exec;
 var mathjs = require('mathjs')
+
+// Create a sandboxed math evaluator with dangerous functions disabled.
+// This prevents code injection through user-supplied expressions (CWE-94).
+// Overriding import/createUnit/evaluate/parse/simplify/derivative blocks all
+// code-execution escape paths that mathjs's own security documentation identifies.
+mathjs.import({
+	'import':     function () { throw new Error('Function import is disabled') },
+	'createUnit': function () { throw new Error('Function createUnit is disabled') },
+	'evaluate':   function () { throw new Error('Function evaluate is disabled') },
+	'parse':      function () { throw new Error('Function parse is disabled') },
+	'simplify':   function () { throw new Error('Function simplify is disabled') },
+	'derivative': function () { throw new Error('Function derivative is disabled') }
+}, { override: true })
 var libxmljs = require("libxmljs");
 var serialize = require("node-serialize")
 const Op = db.Sequelize.Op
@@ -193,9 +206,19 @@ module.exports.redirect = function (req, res) {
 
 module.exports.calc = function (req, res) {
 	if (req.body.eqn) {
-		res.render('app/calc', {
-			output: mathjs.eval(req.body.eqn)
-		})
+		try {
+			// mathjs.eval operates on the sandboxed instance (dangerous functions
+			// overridden above) so arbitrary code execution paths are blocked.
+			res.render('app/calc', {
+				output: mathjs.eval(req.body.eqn)
+			})
+		} catch (err) {
+			// Return a safe, generic error message — do not expose the internal
+			// error object or stack trace (information disclosure prevention).
+			res.render('app/calc', {
+				output: 'Invalid expression'
+			})
+		}
 	} else {
 		res.render('app/calc', {
 			output: 'Enter a valid math string like (3+3)*2'
