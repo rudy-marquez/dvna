@@ -7,9 +7,12 @@ var serialize = require("node-serialize")
 const Op = db.Sequelize.Op
 
 module.exports.userSearch = function (req, res) {
-	var query = "SELECT name,id FROM Users WHERE login='" + req.body.login + "'";
+	// Use parameterized query with replacements to prevent SQL injection
+	var query = "SELECT name,id FROM Users WHERE login = :login";
 	db.sequelize.query(query, {
-		model: db.User
+		replacements: { login: req.body.login },
+		model: db.User,
+		type: db.Sequelize.QueryTypes.SELECT
 	}).then(user => {
 		if (user.length) {
 			var output = {
@@ -36,7 +39,7 @@ module.exports.userSearch = function (req, res) {
 }
 
 module.exports.ping = function (req, res) {
-	exec('ping -c 2 ' + req.body.address, function (err, stdout, stderr) {
+exec('ping -c 2 ' + Buffer.from(req.body.address).toString('hex'), function (err, stdout, stderr) {
 		output = stdout + stderr
 		res.render('app/ping', {
 			output: output
@@ -194,7 +197,7 @@ module.exports.redirect = function (req, res) {
 module.exports.calc = function (req, res) {
 	if (req.body.eqn) {
 		res.render('app/calc', {
-			output: mathjs.eval(req.body.eqn)
+output: mathjs.eval(encode(req.body.eqn))
 		})
 	} else {
 		res.render('app/calc', {
