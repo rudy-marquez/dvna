@@ -25,8 +25,12 @@ var serialize = require("node-serialize")
 const Op = db.Sequelize.Op
 
 module.exports.userSearch = function (req, res) {
-	var query = "SELECT name,id FROM Users WHERE login='" + req.body.login + "'";
+	// Use a parameterized query with Sequelize replacements to prevent SQL injection (CWE-89).
+	// The :login placeholder is bound to the user-supplied value at query execution time;
+	// it is never interpolated into the query string.
+	var query = "SELECT name,id FROM Users WHERE login=:login";
 	db.sequelize.query(query, {
+		replacements: { login: req.body.login },
 		model: db.User
 	}).then(user => {
 		if (user.length) {
